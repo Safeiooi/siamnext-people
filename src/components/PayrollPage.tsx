@@ -13,7 +13,7 @@ import { Avatar, Modal, PayslipModal, StatusBadge } from './Common.tsx';
 export function PayrollPage() {
   const { snapshot, lang, client, runAction } = useWorkspace();
   const t = UI_TEXT[lang];
-  const [period, setPeriod] = useState('2026-11');
+  const [period, setPeriod] = useState(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'}).slice(0,7));
   const [editingRow, setEditingRow] = useState<PayrollRecord | null>(null);
   const [slipPair, setSlipPair] = useState<{ record: PayrollRecord; employee: Employee } | null>(null);
 

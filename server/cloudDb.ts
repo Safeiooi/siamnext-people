@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { SqliteWorkspaceDb } from "./db.ts";
 import { DomainError } from "../shared/domainEngine.ts";
 import type { WorkspaceSnapshot } from "../shared/types.ts";
@@ -29,10 +29,16 @@ export class CloudDatabase {
       const directory = await mkdtemp(path.join(os.tmpdir(), "siamnext-"));
       const filename = path.join(directory, "hr.sqlite");
       try {
+        // Use the storage API's object ETag, before reading the file, for compare-and-swap.
+        const metadata = write ? await head(databaseFile).catch(error => {
+          if (error instanceof BlobNotFoundError) return null;
+          throw error;
+        }) : null;
         const current = await get(databaseFile, {
           access: "private",
           useCache: false,
         });
+        if (write && !!metadata !== !!current) continue;
         if (current && current.statusCode !== 200)
           throw new Error("Database read failed");
         if (current)
@@ -53,9 +59,10 @@ export class CloudDatabase {
               access: "private",
               addRandomSuffix: false,
               allowOverwrite: !!current,
-              ifMatch: current?.blob.etag,
+              ifMatch: metadata?.etag,
             });
           } catch (error) {
+            console.warn('Private database write', {attempt, errorType:error instanceof Error?error.name:'unknown', metadataTag:metadata?.etag, readTag:current?.blob.etag});
             if (
               error instanceof BlobPreconditionFailedError ||
               (!current &&

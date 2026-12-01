@@ -732,6 +732,7 @@ export function upsertDepartmentInSnapshot(
 export function deleteDepartmentInSnapshot(snapshot: WorkspaceSnapshot, id: string): void {
   const hasEmployees = snapshot.employees.some((e) => e.department_id === id && e.status === 'Active');
   const hasJobs = snapshot.jobs.some((j) => j.department_id === id && j.status === 'Open');
+  if (snapshot.workPlans.some(p=>p.scope==='department' && p.target===id)) throw new DomainError('แผนกนี้มีแผนงานอยู่ / Department has work plans');
   if (hasEmployees || hasJobs) {
     throw new DomainError(
       'ไม่สามารถลบแผนกที่มีพนักงานหรือตำแหน่งเปิดรับอยู่ได้ / Cannot delete department with assigned employees or open jobs',

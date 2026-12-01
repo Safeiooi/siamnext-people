@@ -22,11 +22,13 @@ export function InterviewsPage() {
     [snapshot.interviews, statusFilter],
   );
 
-  // Nov 2026 starts on Sunday (30 days)
-  const novDays = Array.from({ length: 30 }, (_, i) => i + 1);
+  const today = new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Bangkok'});
+  const [month,setMonth] = useState(today.slice(0,7));
+  const first = new Date(month+'-01T12:00:00Z');
+  const monthDays = Array.from({length:new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate()},(_,i)=>i+1);
   const interviewDays = new Set(
     snapshot.interviews
-      .filter((i) => i.scheduled_at.startsWith('2026-11'))
+      .filter((i) => i.scheduled_at.startsWith(month))
       .map((i) => Number(i.scheduled_at.slice(8, 10))),
   );
 
@@ -142,16 +144,17 @@ export function InterviewsPage() {
 
         <div className="card" style={{ alignSelf: 'start' }}>
           <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700 }}>
-            {lang === 'th' ? 'พฤศจิกายน 2569' : 'November 2026'}
+            <input aria-label="Calendar month" type="month" className="input" value={month} onChange={e=>{if(e.target.value)setMonth(e.target.value)}}/>
           </h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, textAlign: 'center', fontSize: 11.5 }}>
-            {['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map((d) => (
+            {(lang==='th'?['อา','จ','อ','พ','พฤ','ศ','ส']:['Su','Mo','Tu','We','Th','Fr','Sa']).map((d) => (
               <div key={d} style={{ color: 'var(--quiet)', fontWeight: 600, paddingBottom: 4 }}>
                 {d}
               </div>
             ))}
-            {novDays.map((day) => {
-              const isToday = day === 29;
+            {Array.from({length:first.getUTCDay()},(_,i)=><span key={'blank'+i}/>)}
+            {monthDays.map((day) => {
+              const isToday = today === month+'-'+String(day).padStart(2,'0');
               const hasInterview = interviewDays.has(day);
               return (
                 <div
@@ -188,7 +191,7 @@ function InterviewModal({ existing, onClose }: { existing: Interview | null; onC
     title: existing?.title ?? 'สัมภาษณ์รอบเทคนิคและวัฒนธรรมองค์กร',
     candidate_id: existing?.candidate_id ?? snapshot.candidates[0]?.id ?? '',
     interviewer_id: existing?.interviewer_id ?? activeEmps[0]?.id ?? '',
-    scheduled_at: existing?.scheduled_at ?? '2026-12-02T14:00',
+    scheduled_at: existing?.scheduled_at ?? new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'})+'T09:00',
     duration_minutes: existing?.duration_minutes ?? 60,
     location: existing?.location ?? 'Google Meet / ห้องประชุมสาทร',
     status: existing?.status ?? ('Scheduled' as InterviewStatus),
