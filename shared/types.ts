@@ -132,6 +132,7 @@ export interface Candidate {
   experience_years: number;
   rating: number;
   avatar_color: string;
+  resume_blob?: string;
   resume_filename: string | null;
   resume_url: string | null;
   hired_employee_id: string | null;
@@ -227,6 +228,7 @@ export interface ActivityLog {
 }
 
 export interface WorkspaceSnapshot {
+  workPlans: import('./planning.ts').WorkPlan[];
   settings: WorkspaceSettings;
   adminProfile: AdminProfile;
   departments: Department[];

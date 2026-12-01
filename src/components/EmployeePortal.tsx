@@ -9,11 +9,12 @@ import {
 import type { LeaveRequest, PayrollRecord } from '../../shared/types.ts';
 import { useWorkspace } from '../context/WorkspaceContext.tsx';
 import { LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS, UI_TEXT } from '../i18n/dictionary.ts';
+import { assignedTo } from '../../shared/planning.ts';
 import { Avatar, PayslipModal, StatusBadge } from './Common.tsx';
 import { LeaveRequestModal } from './PeopleSection.tsx';
 
 export function EmployeePortal() {
-  const { snapshot, lang, activeEmployeeId, setActiveEmployeeId, setRole, client, runAction } =
+  const { snapshot, lang, activeEmployeeId, setActiveEmployeeId, setRole, client, runAction, employeeOnly } =
     useWorkspace();
   const t = UI_TEXT[lang];
   const [tab, setTab] = useState<'overview' | 'leaves' | 'payslips' | 'profile'>('overview');
@@ -57,7 +58,7 @@ export function EmployeePortal() {
     [snapshot.payroll, me?.id],
   );
 
-  if (!me) return null;
+  if (!me) return <section className="card"><p>ยังไม่มีพนักงานในระบบ</p><button className="btn" onClick={()=>setRole('admin')}>กลับไปหน้าฝ่ายบุคคล</button></section>;
 
   const balances = getEmployeeLeaveSummary(me, snapshot.leaves);
   const dept = snapshot.departments.find((d) => d.id === me.department_id);
@@ -88,9 +89,9 @@ export function EmployeePortal() {
               </option>
             ))}
           </select>
-          <button className="btn btn-primary" onClick={() => setRole('admin')}>
+          {!employeeOnly && <button className="btn btn-primary" onClick={() => setRole('admin')}>
             {lang === 'th' ? 'กลับไปหน้า HR Admin' : 'Switch to HR Admin'}
-          </button>
+          </button>}
         </div>
       </header>
 
@@ -124,6 +125,7 @@ export function EmployeePortal() {
           </button>
         </div>
 
+        <section className="card my-plans"><h2>{lang==='th'?'แผนงานของฉัน':'My work plans'}</h2>{snapshot.workPlans.filter(p=>employeeOnly || assignedTo(snapshot,p,me.id)).sort((a,b)=>a.start.localeCompare(b.start)).map(p=><p key={p.id}><strong>{p.title}</strong> · {p.start.replace('T',' ')} – {p.end.replace('T',' ')} · {p.note}</p>)}{!snapshot.workPlans.some(p=>employeeOnly || assignedTo(snapshot,p,me.id)) && <p>{lang==='th'?'ยังไม่มีแผนที่ได้รับมอบหมาย':'No assignments yet'}</p>}</section>
         <div className="subnav-tabs">
           <button className={`subnav-tab ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTab('overview')}>
             {t.essOverview}

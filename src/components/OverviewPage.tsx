@@ -36,11 +36,12 @@ export function OverviewPage() {
     .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at))
     .slice(0, 3);
 
-  const novPayroll = snapshot.payroll.filter((p) => p.period === '2026-11');
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'});
+  const novPayroll = snapshot.payroll.filter((p) => p.period === today.slice(0,7));
   const totalNovNet = novPayroll.reduce((acc, p) => acc + p.net_pay, 0);
   const paidCount = novPayroll.filter((p) => p.status === 'Paid').length;
 
-  const upcomingHolidays = snapshot.holidays.filter((h) => h.date >= '2026-11-29').slice(0, 3);
+  const upcomingHolidays = snapshot.holidays.filter((h) => h.date >= today).slice(0, 3);
 
   return (
     <div>
@@ -51,7 +52,7 @@ export function OverviewPage() {
             {t.greeting}, {lang === 'th' ? snapshot.adminProfile.full_name_th : snapshot.adminProfile.full_name_en}
           </h1>
           <p className="page-subtitle">
-            {formatDateLocalized('2026-11-29', lang, snapshot.settings.date_era)} · {t.overviewSubtitle}
+            {formatDateLocalized(today, lang, snapshot.settings.date_era)} · {t.overviewSubtitle}
           </p>
         </div>
         <div className="toolbar-group">
@@ -180,7 +181,7 @@ export function OverviewPage() {
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
-                {lang === 'th' ? 'สรุปงวดเงินเดือน พ.ย. 2569 (ไทย)' : 'Nov 2026 Payroll Summary'}
+                {lang === 'th' ? 'งวดเงินเดือน' : 'Payroll summary'} · {today.slice(0,7)}
               </h3>
               <StatusBadge tone="blue">
                 {paidCount}/{novPayroll.length} {lang === 'th' ? 'จ่ายแล้ว' : 'Paid'}

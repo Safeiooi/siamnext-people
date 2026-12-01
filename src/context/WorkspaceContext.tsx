@@ -23,6 +23,8 @@ interface WorkspaceContextValue {
   loading: boolean;
   mode: WorkspaceMode;
   apiAvailable: boolean;
+  secured: boolean;
+  employeeOnly: boolean;
   setMode: (next: WorkspaceMode) => void;
   lang: Language;
   setLang: (next: Language) => void;
@@ -46,14 +48,15 @@ function normalizeHash(): string {
   return raw || '/dashboard';
 }
 
-export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+export function WorkspaceProvider({ children, session }: { children: React.ReactNode; session: {identity:string; secured:boolean} }) {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>(() => createSeedSnapshot());
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError] = useState(false);
   const [mode, setModeState] = useState<WorkspaceMode>('persistent');
   const [apiAvailable, setApiAvailable] = useState(true);
   const [lang, setLang] = useState<Language>('th');
-  const [role, setRole] = useState<UserRole>('admin');
-  const [activeEmployeeId, setActiveEmployeeId] = useState<string>('emp-03');
+  const [role, setRole] = useState<UserRole>(session.identity==='admin'?'admin':'employee');
+  const [activeEmployeeId, setActiveEmployeeId] = useState<string>(session.identity==='admin'?'emp-03':session.identity);
   const [route, setRoute] = useState<string>(normalizeHash);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -77,6 +80,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const detected = await detectInitialMode();
       if (!active) return;
       setApiAvailable(detected.apiAvailable);
+      if (session.secured) detected.mode='persistent';
       setModeState(detected.mode);
       const cli = createWorkspaceClient(detected.mode, activeEmployeeId);
       try {
@@ -84,8 +88,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (active) setSnapshot(snap);
       } catch {
         if (active) {
-          setModeState('demo');
-          setSnapshot(resetDemoInMemory());
+          setLoadError(true);
         }
       } finally {
         if (active) setLoading(false);
@@ -170,6 +173,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       loading,
       mode,
       apiAvailable,
+      secured:session.secured,
+      employeeOnly:session.identity!=='admin',
       setMode,
       lang,
       setLang,
@@ -204,6 +209,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
+  if(loadError) return <main className="entry-screen"><section className="card"><h1>โหลดฐานข้อมูลไม่สำเร็จ</h1><button className="btn" onClick={()=>location.reload()}>ลองอีกครั้ง</button></section></main>;
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
 

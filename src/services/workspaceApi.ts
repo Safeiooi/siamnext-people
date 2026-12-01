@@ -21,6 +21,7 @@ import {
   upsertDepartmentInSnapshot,
   upsertInterviewInSnapshot,
 } from '../../shared/domainEngine.ts';
+import { savePlan, type WorkPlan } from '../../shared/planning.ts';
 import { createSeedSnapshot } from '../../shared/seedData.ts';
 import type {
   AccessGrant,
@@ -107,6 +108,21 @@ export function createWorkspaceClient(mode: WorkspaceMode, activeEmployeeId: str
   const empHeader = { 'x-employee-id': activeEmployeeId };
 
   return {
+    async savePlan(payload:Omit<WorkPlan,'id'>,id?:string) {
+      if(isDemo) return savePlan(demoSnapshot,payload,id);
+      return apiRequest<WorkPlan>('/api/work-plans'+(id?'/'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',body:JSON.stringify(payload)});
+    },
+    async removePlan(id:string) {
+      if(isDemo){demoSnapshot.workPlans=demoSnapshot.workPlans.filter(p=>p.id!==id);return {ok:true};}
+      return apiRequest<{ok:boolean}>('/api/work-plans/'+encodeURIComponent(id),{method:'DELETE'});
+    },
+    async sendReport(month:string,recipient:string) {
+      if(isDemo) throw new DomainError('กรุณาใช้ฐานข้อมูลจริงเพื่อส่งรายงาน');
+      return apiRequest<{messageId:string}>('/api/reports/email',{method:'POST',body:JSON.stringify({month,recipient})});
+    },
+    async accessCode(employeeId:string) {
+      return apiRequest<{code:string}>('/api/employee-access',{method:'POST',body:JSON.stringify({employeeId})});
+    },
     async bootstrap(): Promise<WorkspaceSnapshot> {
       if (isDemo) return structuredClone(demoSnapshot);
       return apiRequest<WorkspaceSnapshot>('/api/bootstrap');

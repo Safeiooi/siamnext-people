@@ -1,4 +1,6 @@
 import React from 'react';
+import { AccessGate } from './components/AccessGate.tsx';
+import { Planner } from './components/Planner.tsx';
 import { EmployeePortal } from './components/EmployeePortal.tsx';
 import { HiringSection } from './components/HiringSection.tsx';
 import { InterviewsPage } from './components/InterviewsPage.tsx';
@@ -29,7 +31,8 @@ function WorkspaceRouter() {
   }
 
   let content: React.ReactNode = <OverviewPage />;
-  if (route === '/employee/organization') {
+  if (route === '/planner' || route === '/reports') { content = <Planner reports={route === '/reports'}/>; }
+  else if (route === '/employee/organization') {
     content = <PeopleSection subRoute="organization" />;
   } else if (route === '/employee/time-off') {
     content = <PeopleSection subRoute="time-off" />;
@@ -56,9 +59,7 @@ function WorkspaceRouter() {
 
 export function App() {
   return (
-    <WorkspaceProvider>
-      <WorkspaceRouter />
-    </WorkspaceProvider>
+    <AccessGate>{session=><WorkspaceProvider session={session}><WorkspaceRouter /></WorkspaceProvider>}</AccessGate>
   );
 }
 

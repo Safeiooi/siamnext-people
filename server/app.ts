@@ -24,34 +24,55 @@ import {
   upsertDepartmentInSnapshot,
   upsertInterviewInSnapshot,
 } from '../shared/domainEngine.ts';
+import { get, put } from '@vercel/blob';
+import { accessGuard, employeeView, issueTicket } from './access.ts';
+import { savePlan } from '../shared/planning.ts';
+import { sendReport } from './report.ts';
+import type { CloudDatabase } from './cloudDb.ts';
 import type { SqliteWorkspaceDb } from './db.ts';
 
 export interface AppOptions {
+  cloud?: boolean;
   uploadsDir?: string;
   staticDir?: string;
 }
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
-export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
+export function createApp(db: SqliteWorkspaceDb | CloudDatabase, options: AppOptions = {}) {
   const app = express();
   const uploadsDir = options.uploadsDir ?? path.resolve(process.cwd(), 'data', 'uploads');
-  fs.mkdirSync(uploadsDir, { recursive: true });
+  if (!options.cloud) fs.mkdirSync(uploadsDir, { recursive: true });
 
   app.use(express.json({ limit: '15mb' }));
 
+  if (options.cloud) app.use('/api', accessGuard(process.env.HR_ACCESS_KEY ?? '',async () => db.readSnapshot()));
   const runMutate = <T>(res: Response, fn: () => T, status = 200) => {
-    const result = fn();
-    res.status(status).json(result);
+    Promise.resolve(fn()).then(result => res.status(status).json(result)).catch(error =>
+      res.status(error instanceof DomainError ? error.statusCode : 500).json({error:error instanceof DomainError ? error.message : 'บันทึกข้อมูลไม่สำเร็จ'}));
   };
+  app.post('/api/work-plans', (req,res) => runMutate(res,()=>db.mutate(s=>savePlan(s,req.body)),201));
+  app.patch('/api/work-plans/:id', (req,res) => runMutate(res,()=>db.mutate(s=>savePlan(s,req.body,req.params.id))));
+  app.delete('/api/work-plans/:id',(req,res)=>runMutate(res,()=>db.mutate(s=>{
+    if (!s.workPlans.some(p=>p.id===req.params.id)) throw new DomainError('ไม่พบแผนงาน',404);
+    s.workPlans=s.workPlans.filter(p=>p.id!==req.params.id);return {ok:true};
+  })));
+  app.post('/api/reports/email',async(req,res)=>res.json(await sendReport(await db.readSnapshot(),req.body.month,req.body.recipient)));
+  app.post('/api/employee-access',async(req,res)=>{
+    if (!options.cloud || !process.env.HR_ACCESS_KEY) throw new DomainError('พร้อมใช้บนระบบจริงหลังเข้าสู่ระบบ',400);
+    const emp=(await db.readSnapshot()).employees.find(e=>e.id===req.body.employeeId && e.status==='Active');
+    if (!emp) throw new DomainError('ไม่พบพนักงาน',404);
+    res.json({code:issueTicket(emp.id,process.env.HR_ACCESS_KEY,24)});
+  });
 
   // Health & Bootstrap
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, mode: 'persistent', engine: 'node:sqlite' });
+    res.json({ ok:true, mode:'persistent', engine:'node:sqlite', identity:res.locals.identity ?? 'admin', secured:!!options.cloud });
   });
 
-  app.get('/api/bootstrap', (_req, res) => {
-    res.json(db.readSnapshot());
+  app.get('/api/bootstrap', async (_req, res) => {
+    const s=await db.readSnapshot(), id=res.locals.identity;
+    res.json(id && id!=='admin'?employeeView(s,id):s);
   });
 
   app.post('/api/reset', (_req, res) => {
@@ -69,8 +90,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Employees
-  app.get('/api/employees', (_req, res) => {
-    res.json(db.readSnapshot().employees);
+  app.get('/api/employees', async (_req, res) => {
+    res.json((await db.readSnapshot()).employees);
   });
 
   app.post('/api/employees', (req, res) => {
@@ -96,8 +117,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Departments
-  app.get('/api/departments', (_req, res) => {
-    res.json(db.readSnapshot().departments);
+  app.get('/api/departments', async (_req, res) => {
+    res.json((await db.readSnapshot()).departments);
   });
 
   app.post('/api/departments', (req, res) => {
@@ -124,8 +145,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Leaves (HR Admin)
-  app.get('/api/leaves', (_req, res) => {
-    res.json(db.readSnapshot().leaves);
+  app.get('/api/leaves', async (_req, res) => {
+    res.json((await db.readSnapshot()).leaves);
   });
 
   app.post('/api/leaves', (req, res) => {
@@ -213,8 +234,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Jobs
-  app.get('/api/jobs', (_req, res) => {
-    res.json(db.readSnapshot().jobs);
+  app.get('/api/jobs', async (_req, res) => {
+    res.json((await db.readSnapshot()).jobs);
   });
 
   app.post('/api/jobs', (req, res) => {
@@ -232,8 +253,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Candidates
-  app.get('/api/candidates', (_req, res) => {
-    res.json(db.readSnapshot().candidates);
+  app.get('/api/candidates', async (_req, res) => {
+    res.json((await db.readSnapshot()).candidates);
   });
 
   app.post('/api/candidates', (req, res) => {
@@ -276,7 +297,7 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
     );
   });
 
-  app.post('/api/candidates/:id/resume', (req, res) => {
+  app.post('/api/candidates/:id/resume', async (req, res) => {
     const { filename, base64 } = req.body as { filename?: string; base64?: string };
     if (!filename || !base64) {
       throw new DomainError('กรุณาแนบไฟล์ PDF / Resume file payload is required');
@@ -290,7 +311,12 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
       throw new DomainError('รองรับเฉพาะไฟล์ PDF เท่านั้น (%PDF-) / Only valid PDF files are accepted');
     }
     const safeName = `${req.params.id}-${path.basename(filename).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    fs.writeFileSync(path.join(uploadsDir, safeName), buffer);
+    if (!(await db.readSnapshot()).candidates.some(c=>c.id===req.params.id)) throw new DomainError('ไม่พบผู้สมัคร',404);
+    let blobPath: string | undefined;
+    if (options.cloud) {
+      if (buffer.length>3*1024*1024) throw new DomainError('รองรับ PDF สูงสุด 3 MB บน Vercel',413);
+      blobPath=(await put('resumes/'+encodeURIComponent(req.params.id)+'.pdf',buffer,{access:'private',addRandomSuffix:true})).pathname;
+    } else fs.writeFileSync(path.join(uploadsDir, safeName), buffer);
 
     runMutate(res, () =>
       db.mutate((snap) => {
@@ -299,6 +325,7 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
         const updated = {
           ...snap.candidates[idx],
           resume_filename: filename,
+          ...(blobPath ? { resume_blob:blobPath } : {}),
           resume_url: `/api/candidates/${req.params.id}/resume`,
         };
         snap.candidates[idx] = updated;
@@ -307,7 +334,13 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
     );
   });
 
-  app.get('/api/candidates/:id/resume', (req, res) => {
+  app.get('/api/candidates/:id/resume', async (req, res) => {
+    if (options.cloud) {
+      const candidate=(await db.readSnapshot()).candidates.find(c=>c.id===req.params.id);
+      const asset=candidate?.resume_blob && await get(candidate.resume_blob,{access:'private'});
+      if (!asset || !asset.stream) throw new DomainError('ไม่พบไฟล์',404);
+      res.type('application/pdf').send(Buffer.from(await new Response(asset.stream).arrayBuffer()));return;
+    }
     const files = fs.readdirSync(uploadsDir);
     const match = files.find((f) => f.startsWith(`${req.params.id}-`));
     if (!match) {
@@ -319,8 +352,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // Interviews
-  app.get('/api/interviews', (_req, res) => {
-    res.json(db.readSnapshot().interviews);
+  app.get('/api/interviews', async (_req, res) => {
+    res.json((await db.readSnapshot()).interviews);
   });
 
   app.post('/api/interviews', (req, res) => {
@@ -393,8 +426,8 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
   });
 
   // CSV Exports (UTF-8 BOM for Thai Excel compatibility)
-  app.get('/api/export/:type', (req, res) => {
-    const snap = db.readSnapshot();
+  app.get('/api/export/:type', async (req, res) => {
+    const snap = await db.readSnapshot();
     const deptById = new Map(snap.departments.map((d) => [d.id, d.name_th]));
     const empById = new Map(snap.employees.map((e) => [e.id, e]));
     const jobById = new Map(snap.jobs.map((j) => [j.id, j]));
@@ -506,7 +539,7 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
 
   // Serve built frontend if available
   const staticDir = options.staticDir ?? path.resolve(process.cwd(), 'dist');
-  if (fs.existsSync(staticDir)) {
+  if (!options.cloud && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir));
     app.get(/^(?!\/api).*/, (_req, res) => {
       res.sendFile(path.join(staticDir, 'index.html'));
@@ -520,7 +553,7 @@ export function createApp(db: SqliteWorkspaceDb, options: AppOptions = {}) {
       return;
     }
     const msg = err instanceof Error ? err.message : 'Internal Server Error';
-    res.status(500).json({ error: msg });
+    res.status(500).json({ error: options.cloud ? 'เกิดข้อผิดพลาดในระบบ' : msg });
   });
 
   return app;

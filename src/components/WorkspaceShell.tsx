@@ -29,7 +29,7 @@ export function WorkspaceShell({
   const {
     snapshot,
     mode,
-    apiAvailable,
+    apiAvailable, secured, employeeOnly,
     setMode,
     lang,
     setLang,
@@ -65,6 +65,8 @@ export function WorkspaceShell({
   const unreadCount = snapshot.activity.filter((a) => !a.is_read).length;
 
   const sectionTitle = (() => {
+    if(route==='/planner') return lang==='th'?'แผนงานและปฏิทิน':'Work planner';
+    if(route==='/reports') return lang==='th'?'รายงาน':'Reports';
     if (route.startsWith('/employee')) return t.navPeople;
     if (route.startsWith('/recruitment')) return t.navHiring;
     if (route.startsWith('/payroll')) return t.navPayroll;
@@ -97,7 +99,8 @@ export function WorkspaceShell({
       </div>
 
       <div className="mode-banner-controls">
-        <div className="pill-toggle" role="group" aria-label="Storage mode">
+        {secured && <button className="btn btn-sm" onClick={async()=>{await fetch('/api/logout',{method:'POST'});location.assign('/')}}>{lang==='th'?'ออกจากระบบ':'Sign out'}</button>}
+        {!secured && <div className="pill-toggle" role="group" aria-label="Storage mode">
           <button
             className={mode === 'persistent' ? 'active' : ''}
             disabled={!apiAvailable}
@@ -114,7 +117,8 @@ export function WorkspaceShell({
           </button>
         </div>
 
-        <div className="pill-toggle" role="group" aria-label="Role switch">
+        }
+        {!employeeOnly && <div className="pill-toggle" role="group" aria-label="Role switch">
           <button className={role === 'admin' ? 'active' : ''} onClick={() => setRole('admin')}>
             {t.roleHr}
           </button>
@@ -123,6 +127,7 @@ export function WorkspaceShell({
           </button>
         </div>
 
+        }
         <div className="pill-toggle" role="group" aria-label="Language switch">
           <button className={lang === 'th' ? 'active' : ''} onClick={() => setLang('th')}>
             TH
@@ -148,6 +153,7 @@ export function WorkspaceShell({
   return (
     <>
       {modeBanner}
+      <nav className="mobile-nav no-print" aria-label="Navigation"><select className="select" value={route} onChange={e=>navigate(e.target.value)}>{[['/dashboard',t.navOverview],['/planner',lang==='th'?'แผนงานและปฏิทิน':'Work planner'],['/reports',lang==='th'?'รายงาน':'Reports'],['/employee/manage',t.navPeople],['/employee/organization',lang==='th'?'ผังองค์กร':'Organization'],['/employee/time-off',lang==='th'?'วันลา':'Leave'],['/recruitment/candidates',t.navHiring],['/recruitment/pipeline','Pipeline'],['/recruitment/jobs',lang==='th'?'ตำแหน่งงาน':'Jobs'],['/payroll',t.navPayroll],['/schedule',t.navInterviews],['/settings',t.navSettings],['/help',t.navGuide]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></nav>
       <div className="app-shell">
         <aside className={`sidebar no-print ${collapsed ? 'collapsed' : ''}`}>
           <div className="sidebar-top">
@@ -229,6 +235,7 @@ export function WorkspaceShell({
                   {!collapsed && <span>{t.navInterviews}</span>}
                 </span>
               </button>
+              {['/planner','/reports'].map((path,i)=><button key={path} aria-label={i?'Reports':'Work planner'} className={'nav-item '+(route===path?'active':'')} onClick={()=>navigate(path)}><span className="nav-item-left">{i?<LayoutGrid size={16}/>:<Calendar size={16}/>} {!collapsed && (lang==='th'?['แผนงานและปฏิทิน','รายงาน'][i]:['Work planner','Reports'][i])}</span></button>)}
             </nav>
           </div>
 
@@ -308,7 +315,7 @@ export function WorkspaceShell({
                 >
                   {lang === 'th' ? 'สลับเข้ามุมมองพนักงาน' : 'Switch to Employee Portal'}
                 </button>
-                <button
+                {!secured && <button
                   className="nav-item"
                   onClick={() => {
                     runAction(
@@ -325,7 +332,7 @@ export function WorkspaceShell({
                   }}
                 >
                   {mode === 'demo' ? t.resetDemoBtn : t.resetDbBtn}
-                </button>
+                </button>}
               </div>
             )}
           </div>

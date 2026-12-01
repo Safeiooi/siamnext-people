@@ -778,7 +778,8 @@ export function updateAdminProfileInSnapshot(
 
 export function generateCsvContent(headers: string[], rows: Array<Array<string | number>>): string {
   const escape = (val: string | number) => {
-    const s = String(val ?? '');
+    const raw = String(val ?? '');
+    const s = typeof val === 'string' && /^[\s]*[=+@-]/.test(raw) ? "'"+raw : raw;
     if (s.includes(',') || s.includes('"') || s.includes('\n')) {
       return `"${s.replace(/"/g, '""')}"`;
     }

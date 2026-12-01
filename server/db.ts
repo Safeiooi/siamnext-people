@@ -23,14 +23,14 @@ export class SqliteWorkspaceDb {
   private db: DatabaseSync;
   readonly dbPath: string;
 
-  constructor(dbPath = path.resolve(process.cwd(), 'data', 'siamnext.db')) {
+  constructor(dbPath = path.resolve(process.cwd(), 'data', 'siamnext.db'), privateCloud = false) {
     this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
     this.db = new DatabaseSync(dbPath);
     this.initSchema();
-    this.seedIfEmpty();
+    this.seedIfEmpty(privateCloud);
   }
 
   private initSchema(): void {
@@ -200,10 +200,15 @@ export class SqliteWorkspaceDb {
     `);
   }
 
-  private seedIfEmpty(): void {
-    const row = this.db.prepare('SELECT COUNT(*) AS cnt FROM employees').get() as { cnt: number };
+  private seedIfEmpty(privateCloud: boolean): void {
+    const row = this.db.prepare("SELECT COUNT(*) AS cnt FROM workspace_kv WHERE key = 'settings'").get() as { cnt: number };
     if (row.cnt === 0) {
-      this.writeSnapshot(createSeedSnapshot());
+      const seed = createSeedSnapshot();
+      if (privateCloud) {
+        Object.assign(seed, { employees:[], payroll:[], candidates:[], candidateNotes:[], leaves:[],
+          interviews:[], jobs:[], activity:[], accessGrants:[], departments:[] });
+      }
+      this.writeSnapshot(seed);
     }
   }
 
@@ -243,6 +248,7 @@ export class SqliteWorkspaceDb {
     const candidates = this.db
       .prepare('SELECT * FROM candidates ORDER BY created_at DESC')
       .all() as unknown as Candidate[];
+    const resumeFiles: Record<string,string> = JSON.parse(String(this.db.prepare("SELECT value FROM workspace_kv WHERE key='resumeFiles'").get()?.value ?? '{}'));
     const candidateNotes = this.db
       .prepare('SELECT * FROM candidate_notes ORDER BY created_at DESC')
       .all() as unknown as CandidateNote[];
@@ -260,6 +266,7 @@ export class SqliteWorkspaceDb {
       .all() as Array<Omit<ActivityLog, 'is_read'> & { is_read: number }>;
 
     return {
+      workPlans: JSON.parse(String(this.db.prepare("SELECT value FROM workspace_kv WHERE key='workPlans'").get()?.value ?? '[]')),
       settings,
       adminProfile,
       departments,
@@ -267,7 +274,7 @@ export class SqliteWorkspaceDb {
       holidays,
       leaves,
       jobs,
-      candidates,
+      candidates: candidates.map(c=>({...c, resume_blob:resumeFiles[c.id]})),
       candidateNotes,
       interviews,
       payroll,
@@ -286,6 +293,8 @@ export class SqliteWorkspaceDb {
         .prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)')
         .run('adminProfile', JSON.stringify(snapshot.adminProfile));
 
+      this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('workPlans', JSON.stringify(snapshot.workPlans ?? []));
+      this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('resumeFiles',JSON.stringify(Object.fromEntries(snapshot.candidates.filter(c=>c.resume_blob).map(c=>[c.id,c.resume_blob]))));
       const tables = [
         'departments',
         'employees',
