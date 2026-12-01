@@ -62,7 +62,6 @@ export class CloudDatabase {
               ifMatch: metadata?.etag,
             });
           } catch (error) {
-            console.warn('Private database write', {attempt, errorType:error instanceof Error?error.name:'unknown', metadataTag:metadata?.etag, readTag:current?.blob.etag});
             if (
               error instanceof BlobPreconditionFailedError ||
               (!current &&

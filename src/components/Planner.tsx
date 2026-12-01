@@ -606,6 +606,7 @@ export function Planner({ reports = false }: { reports?: boolean }) {
             <label>
               {t("สถานะ", "Status")}
               <select
+                aria-label={t("สถานะ", "Status")}
                 value={draft.status}
                 onChange={(e) => change("status", e.target.value as PlanStatus)}
               >

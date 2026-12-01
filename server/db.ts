@@ -205,6 +205,8 @@ export class SqliteWorkspaceDb {
     if (row.cnt === 0) {
       const seed = createSeedSnapshot();
       if (privateCloud) {
+        Object.assign(seed.settings,{tax_id:'',branch_name:'',location:''});
+        Object.assign(seed.adminProfile,{full_name_th:'ฝ่ายบุคคล',full_name_en:'Human Resources',email:process.env.HR_REPORT_OWNER ?? ''});
         Object.assign(seed, { employees:[], payroll:[], candidates:[], candidateNotes:[], leaves:[],
           interviews:[], jobs:[], activity:[], accessGrants:[], departments:[] });
       }
