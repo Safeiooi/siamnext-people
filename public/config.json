@@ -1,0 +1,5 @@
+{
+  "backend": true,
+  "defaultMode": "persistent",
+  "appName": "SiamNext People"
+}

@@ -1,0 +1,65 @@
+import React from 'react';
+import { EmployeePortal } from './components/EmployeePortal.tsx';
+import { HiringSection } from './components/HiringSection.tsx';
+import { InterviewsPage } from './components/InterviewsPage.tsx';
+import { OverviewPage } from './components/OverviewPage.tsx';
+import { PayrollPage } from './components/PayrollPage.tsx';
+import { PeopleSection } from './components/PeopleSection.tsx';
+import { GuidePage, PreferencesPage } from './components/PreferencesAndGuide.tsx';
+import { WorkspaceShell } from './components/WorkspaceShell.tsx';
+import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext.tsx';
+
+function WorkspaceRouter() {
+  const { role, route, loading } = useWorkspace();
+
+  if (loading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: 'var(--muted)' }}>
+        กำลังโหลด SiamNext People...
+      </div>
+    );
+  }
+
+  if (role === 'employee') {
+    return (
+      <WorkspaceShell showModeBarOnly>
+        <EmployeePortal />
+      </WorkspaceShell>
+    );
+  }
+
+  let content: React.ReactNode = <OverviewPage />;
+  if (route === '/employee/organization') {
+    content = <PeopleSection subRoute="organization" />;
+  } else if (route === '/employee/time-off') {
+    content = <PeopleSection subRoute="time-off" />;
+  } else if (route.startsWith('/employee')) {
+    content = <PeopleSection subRoute="manage" />;
+  } else if (route === '/recruitment/pipeline') {
+    content = <HiringSection subRoute="pipeline" />;
+  } else if (route === '/recruitment/jobs') {
+    content = <HiringSection subRoute="jobs" />;
+  } else if (route.startsWith('/recruitment')) {
+    content = <HiringSection subRoute="candidates" />;
+  } else if (route.startsWith('/payroll')) {
+    content = <PayrollPage />;
+  } else if (route.startsWith('/schedule')) {
+    content = <InterviewsPage />;
+  } else if (route.startsWith('/settings')) {
+    content = <PreferencesPage />;
+  } else if (route.startsWith('/help')) {
+    content = <GuidePage />;
+  }
+
+  return <WorkspaceShell>{content}</WorkspaceShell>;
+}
+
+export function App() {
+  return (
+    <WorkspaceProvider>
+      <WorkspaceRouter />
+    </WorkspaceProvider>
+  );
+}
+
+export default App;
