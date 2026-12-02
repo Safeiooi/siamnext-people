@@ -374,6 +374,7 @@ export function EmployeePortal() {
       {showLeaveModal && (
         <LeaveRequestModal
           isSelfService
+          defaultEmployeeId={me.id}
           existing={editingLeave}
           onClose={() => setShowLeaveModal(false)}
         />
