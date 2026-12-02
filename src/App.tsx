@@ -1,7 +1,7 @@
 import React from 'react';
 import { AttendancePage } from './components/Attendance.tsx';
 import { AccessGate } from './components/AccessGate.tsx';
-import { Planner } from './components/Planner.tsx';
+const Planner = React.lazy(async () => ({default:(await import('./components/Planner.tsx')).Planner}));
 import { EmployeePortal } from './components/EmployeePortal.tsx';
 import { HiringSection } from './components/HiringSection.tsx';
 import { InterviewsPage } from './components/InterviewsPage.tsx';
@@ -13,7 +13,7 @@ import { WorkspaceShell } from './components/WorkspaceShell.tsx';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext.tsx';
 
 function WorkspaceRouter() {
-  const { role, route, loading } = useWorkspace();
+  const { role, route, loading, lang } = useWorkspace();
 
   if (loading) {
     return (
@@ -56,7 +56,7 @@ function WorkspaceRouter() {
     content = <GuidePage />;
   }
 
-  return <WorkspaceShell>{content}</WorkspaceShell>;
+  return <WorkspaceShell><React.Suspense fallback={<p role="status">{lang==='th'?'กำลังเปิดหน้า…':'Loading page…'}</p>}>{content}</React.Suspense></WorkspaceShell>;
 }
 
 export function App() {

@@ -63,7 +63,7 @@ export function WorkspaceProvider({ children, session }: { children: React.React
 
   const notify = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { id, text, kind }]);
+    setToasts([{ id, text, kind }]);
     playNotification(kind);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
