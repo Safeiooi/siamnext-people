@@ -8,8 +8,11 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import {
   attendanceState,
+  distanceMeters,
   recordAttendance,
+  setOfficeGeofence,
   type AttendanceAction,
+  type CheckInLocation,
 } from "../shared/attendance.ts";
 import {
   createLeaveInSnapshot,
@@ -20,6 +23,13 @@ import { createSeedSnapshot } from "../shared/seedData.ts";
 import { createApp } from "../server/app.ts";
 import { SqliteWorkspaceDb } from "../server/db.ts";
 import { issueTicket } from "../server/access.ts";
+
+const wfh: CheckInLocation = {
+  mode: "wfh",
+  latitude: 13.742,
+  longitude: 100.524,
+  accuracyMeters: 8,
+};
 
 test("overnight shift excludes lunch and breaks; retries do not double-credit minutes", () => {
   const snap = createSeedSnapshot(),
@@ -41,6 +51,7 @@ test("overnight shift excludes lunch and breaks; retries do not double-credit mi
       action,
       requestId,
       new Date(time),
+      action === "check_in" ? wfh : undefined,
     );
     assert.equal(
       recordAttendance(snap, emp.id, action, requestId).id,
@@ -67,12 +78,21 @@ test("earlier SQLite files gain attendance history and retain it after restart",
     const id = fixture.readSnapshot().employees[0].id;
     fixture.close();
     const oldFile = new DatabaseSync(file);
-    oldFile.exec("DROP TABLE attendance_events");
+    oldFile.exec("DROP TABLE check_in_locations");
+    oldFile
+      .prepare(
+        "INSERT INTO attendance_events (id,employee_id,action,at) VALUES (?,?,?,?)",
+      )
+      .run("historic-event", id, "check_out", "2026-11-30T00:00:00Z");
+    oldFile.exec(
+      "UPDATE workspace_kv SET value=json_remove(value,'$.officeGeofence') WHERE key='settings'",
+    );
     oldFile.close();
     const upgraded = new SqliteWorkspaceDb(file);
-    assert.deepEqual(upgraded.readSnapshot().attendance, []);
+    assert.equal(upgraded.readSnapshot().attendance[0].location, undefined);
+    assert.equal(upgraded.readSnapshot().settings.officeGeofence, null);
     upgraded.mutate((s) =>
-      recordAttendance(s, id, "check_in", "recorded-request"),
+      recordAttendance(s, id, "check_in", "recorded-request", new Date(), wfh),
     );
     upgraded.close();
     const restored = new SqliteWorkspaceDb(file);
@@ -81,6 +101,7 @@ test("earlier SQLite files gain attendance history and retain it after restart",
         attendanceState(restored.readSnapshot().attendance, id),
         "working",
       );
+      assert.deepEqual(restored.readSnapshot().attendance[1].location, wfh);
     } finally {
       restored.close();
     }
@@ -113,6 +134,7 @@ test("employee attendance uses the signed identity and server clock; HR can read
           employee_id: other.id,
           at: "2000-01-01T00:00:00Z",
           action: "check_in",
+          location: wfh,
           requestId: "new-check-in-0123",
         }),
       });
@@ -124,6 +146,26 @@ test("employee attendance uses the signed identity and server clock; HR can read
     const record = await response.json();
     assert.equal(record.employee_id, me.id);
     assert(Date.parse(record.at) >= before);
+    assert.deepEqual(record.location, wfh);
+    const changeOffice = (id: string, officeGeofence: unknown) =>
+      fetch(url + "/settings/office-geofence", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: cookie(id) },
+        body: JSON.stringify({ officeGeofence }),
+      });
+    const office = { latitude: -34, longitude: 170, radiusMeters: 200 };
+    assert.equal((await changeOffice(me.id, office)).status, 403);
+    assert.equal(
+      (await changeOffice("admin", { ...office, latitude: "-34" })).status,
+      400,
+    );
+    assert.equal((await changeOffice("admin", office)).status, 200);
+    await fetch(url + "/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie("admin") },
+      body: JSON.stringify({ officeGeofence: null }),
+    });
+    assert.deepEqual(db.readSnapshot().settings.officeGeofence, office);
     for (const [id, expected] of [
       [me.id, 1],
       [other.id, 0],
@@ -140,6 +182,55 @@ test("employee attendance uses the signed identity and server clock; HR can read
     if (old === undefined) delete process.env.HR_ACCESS_KEY;
     else process.env.HR_ACCESS_KEY = old;
   }
+});
+
+test("office check-in verifies coordinates and radius; WFH records coordinates independently", () => {
+  const s = createSeedSnapshot(),
+    id = s.employees[0].id,
+    now = new Date();
+  const office = { latitude: -41, longitude: 179.999, radiusMeters: 250 };
+  const atOffice: CheckInLocation = {
+    latitude: -41,
+    longitude: -179.999,
+    mode: "office",
+    accuracyMeters: 5,
+  };
+  const enter = (location?: CheckInLocation) =>
+    recordAttendance(s, id, "check_in", "test-location-1", now, location);
+  assert.throws(() => enter(atOffice), /HR/);
+  setOfficeGeofence(s, office);
+  assert.throws(() => enter(), /location/);
+  assert.throws(() => enter({ ...atOffice, latitude: 91 }), /location/);
+  assert.throws(() => enter({ ...atOffice, longitude: -181 }), /location/);
+  assert.throws(() => enter({ ...atOffice, accuracyMeters: -1 }), /location/);
+  assert.throws(
+    () => enter({ ...atOffice, mode: "remote" as "wfh" }),
+    /location/,
+  );
+  assert.throws(
+    () => enter({ ...atOffice, longitude: 179 }),
+    /Outside office radius/,
+  );
+  assert.equal(s.attendance.length, 0);
+  const exactDistance = distanceMeters(office, atOffice);
+  assert(exactDistance > 160 && exactDistance < 175);
+  setOfficeGeofence(s, { ...office, radiusMeters: exactDistance });
+  const located = enter(atOffice);
+  assert.equal(located.location?.distanceMeters, exactDistance);
+  assert.equal(located.location?.office?.radiusMeters, exactDistance);
+  setOfficeGeofence(s, null);
+  assert.deepEqual(enter(atOffice), located);
+  const out = recordAttendance(s, id, "check_out", "test-location-2", now, wfh);
+  assert.equal(out.location, undefined);
+  const remote = recordAttendance(
+    s,
+    id,
+    "check_in",
+    "test-location-3",
+    now,
+    wfh,
+  );
+  assert.deepEqual(remote.location, wfh);
 });
 
 test("leave eligibility covers separate annual allowances, excludes the edited reservation, and flags HR review", () => {

@@ -2,13 +2,15 @@ import React from 'react';
 import { AttendancePage } from './components/Attendance.tsx';
 import { AccessGate } from './components/AccessGate.tsx';
 const Planner = React.lazy(async () => ({default:(await import('./components/Planner.tsx')).Planner}));
+const AttendanceReports = React.lazy(() => import('./components/AttendanceReports.tsx'));
 import { EmployeePortal } from './components/EmployeePortal.tsx';
 import { HiringSection } from './components/HiringSection.tsx';
 import { InterviewsPage } from './components/InterviewsPage.tsx';
 import { OverviewPage } from './components/OverviewPage.tsx';
 import { PayrollPage } from './components/PayrollPage.tsx';
 import { PeopleSection } from './components/PeopleSection.tsx';
-import { GuidePage, PreferencesPage } from './components/PreferencesAndGuide.tsx';
+const GuidePage = React.lazy(async () => ({default:(await import('./components/PreferencesAndGuide.tsx')).GuidePage}));
+const PreferencesPage = React.lazy(async () => ({default:(await import('./components/PreferencesAndGuide.tsx')).PreferencesPage}));
 import { WorkspaceShell } from './components/WorkspaceShell.tsx';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext.tsx';
 
@@ -33,7 +35,8 @@ function WorkspaceRouter() {
 
   let content: React.ReactNode = <OverviewPage />;
   if (route === '/attendance') { content = <AttendancePage />; }
-  else if (route === '/planner' || route === '/reports') { content = <Planner reports={route === '/reports'}/>; }
+  else if (route === '/reports') { content = <AttendanceReports />; }
+  else if (route === '/planner' || route === '/reports/plans') { content = <Planner reports={route === '/reports/plans'}/>; }
   else if (route === '/employee/organization') {
     content = <PeopleSection subRoute="organization" />;
   } else if (route === '/employee/time-off') {

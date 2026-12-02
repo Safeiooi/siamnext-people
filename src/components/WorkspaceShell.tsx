@@ -161,7 +161,7 @@ export function WorkspaceShell({
     ? "/recruitment/candidates"
     : route === "/employee/organization"
       ? "/employee/manage"
-      : route;
+      : route.startsWith("/reports/") ? "/reports" : route;
   const sectionTitle = showModeBarOnly
     ? tr("บริการพนักงาน", "Employee services")
     : [...groups.flatMap((g) => g.items), ...settingsItems].find(

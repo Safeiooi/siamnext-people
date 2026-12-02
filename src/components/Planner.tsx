@@ -208,11 +208,17 @@ export function Planner({ reports = false }: { reports?: boolean }) {
           {t("ปฏิทินงาน", "Calendar")}
         </button>
         <button
-          aria-current={reports ? "page" : undefined}
           onClick={() => navigate("/reports")}
         >
           <ChartNoAxesColumn size={16} />
-          {t("รายงาน", "Reports")}
+          {t("เวลางานและวันลา", "Attendance and leave")}
+        </button>
+        <button
+          aria-current={reports ? "page" : undefined}
+          onClick={() => navigate("/reports/plans")}
+        >
+          <ChartNoAxesColumn size={16} />
+          {t("แผนงานและบุคลากร", "Plans and people")}
         </button>
       </nav>
       <div className="planner-tools">

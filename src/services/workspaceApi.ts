@@ -21,7 +21,7 @@ import {
   upsertDepartmentInSnapshot,
   upsertInterviewInSnapshot,
 } from '../../shared/domainEngine.ts';
-import { recordAttendance, type AttendanceAction, type AttendanceEvent } from '../../shared/attendance.ts';
+import { recordAttendance, setOfficeGeofence, type AttendanceAction, type AttendanceEvent, type CheckInLocation, type OfficeGeofence } from '../../shared/attendance.ts';
 import { savePlan, type WorkPlan } from '../../shared/planning.ts';
 import { createSeedSnapshot } from '../../shared/seedData.ts';
 import type {
@@ -109,11 +109,17 @@ export function createWorkspaceClient(mode: WorkspaceMode, activeEmployeeId: str
   const empHeader = { 'x-employee-id': activeEmployeeId };
 
   return {
-    async recordAttendance(action: AttendanceAction): Promise<AttendanceEvent> {
+    async recordAttendance(action: AttendanceAction, location?: CheckInLocation): Promise<AttendanceEvent> {
       const requestId = crypto.randomUUID();
-      if (isDemo) return recordAttendance(demoSnapshot, activeEmployeeId, action, requestId);
+      if (isDemo) return recordAttendance(demoSnapshot, activeEmployeeId, action, requestId, new Date(), location);
       return apiRequest<AttendanceEvent>('/api/self/attendance', {
-        method: 'POST', headers: empHeader, body: JSON.stringify({action, requestId}),
+        method: 'POST', headers: empHeader, body: JSON.stringify({action, requestId, location}),
+      });
+    },
+    async updateOfficeGeofence(officeGeofence: OfficeGeofence | null): Promise<WorkspaceSettings> {
+      if (isDemo) return setOfficeGeofence(demoSnapshot, officeGeofence);
+      return apiRequest<WorkspaceSettings>('/api/settings/office-geofence', {
+        method: 'PATCH', body: JSON.stringify({officeGeofence}),
       });
     },
     async savePlan(payload:Omit<WorkPlan,'id'>,id?:string) {

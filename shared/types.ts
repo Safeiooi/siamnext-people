@@ -182,6 +182,7 @@ export interface PayrollRecord {
 }
 
 export interface WorkspaceSettings {
+  officeGeofence: import('./attendance.ts').OfficeGeofence | null;
   company_name_th: string;
   company_name_en: string;
   tax_id: string;

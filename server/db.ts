@@ -51,6 +51,13 @@ export class SqliteWorkspaceDb {
         UNIQUE(employee_id, id)
       );
 
+      CREATE TABLE IF NOT EXISTS check_in_locations (
+        employee_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        location_json TEXT NOT NULL,
+        PRIMARY KEY (employee_id, event_id)
+      );
+
       CREATE TABLE IF NOT EXISTS departments (
         id TEXT PRIMARY KEY,
         name_th TEXT NOT NULL,
@@ -237,7 +244,9 @@ export class SqliteWorkspaceDb {
       .get() as { value: string } | undefined;
 
     const seed = createSeedSnapshot();
-    const settings: WorkspaceSettings = settingsRow ? JSON.parse(settingsRow.value) : seed.settings;
+    const settings: WorkspaceSettings = settingsRow
+      ? { ...seed.settings, ...JSON.parse(settingsRow.value) }
+      : seed.settings;
     const adminProfile: AdminProfile = profileRow
       ? JSON.parse(profileRow.value)
       : seed.adminProfile;
@@ -275,8 +284,17 @@ export class SqliteWorkspaceDb {
       .prepare('SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 50')
       .all() as Array<Omit<ActivityLog, 'is_read'> & { is_read: number }>;
 
+    const attendanceRows = this.db.prepare(`
+      SELECT e.id, e.employee_id, e.action, e.at, l.location_json
+      FROM attendance_events e LEFT JOIN check_in_locations l
+        ON l.event_id = e.id AND l.employee_id = e.employee_id
+      ORDER BY e.rowid
+    `).all() as unknown as (WorkspaceSnapshot['attendance'][number] & {location_json: string | null})[];
+
     return {
-      attendance: this.db.prepare('SELECT id, employee_id, action, at FROM attendance_events ORDER BY rowid').all() as unknown as WorkspaceSnapshot['attendance'],
+      attendance: attendanceRows.map(({location_json, ...event}) =>
+        location_json ? {...event, location: JSON.parse(location_json)} : event
+      ),
       workPlans: JSON.parse(String(this.db.prepare("SELECT value FROM workspace_kv WHERE key='workPlans'").get()?.value ?? '[]')),
       settings,
       adminProfile,
@@ -307,6 +325,7 @@ export class SqliteWorkspaceDb {
       this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('workPlans', JSON.stringify(snapshot.workPlans ?? []));
       this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('resumeFiles',JSON.stringify(Object.fromEntries(snapshot.candidates.filter(c=>c.resume_blob).map(c=>[c.id,c.resume_blob]))));
       const tables = [
+        'check_in_locations',
         'attendance_events',
         'departments',
         'employees',
@@ -325,8 +344,10 @@ export class SqliteWorkspaceDb {
       }
 
       const insertEvent = this.db.prepare('INSERT INTO attendance_events (id, employee_id, action, at) VALUES (?, ?, ?, ?)');
+      const insertLocation = this.db.prepare('INSERT INTO check_in_locations (employee_id, event_id, location_json) VALUES (?, ?, ?)');
       for (const event of snapshot.attendance) {
         insertEvent.run(event.id, event.employee_id, event.action, event.at);
+        if (event.location) insertLocation.run(event.employee_id, event.id, JSON.stringify(event.location));
       }
 
       const insertDept = this.db.prepare(

@@ -4,11 +4,114 @@ import type { WorkspaceSnapshot } from "./types.ts";
 export type AttendanceAction =
   "check_in" | "break_start" | "lunch_start" | "resume" | "check_out";
 export type AttendanceState = "off" | "working" | "break" | "lunch";
+interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+export interface OfficeGeofence extends Coordinates {
+  radiusMeters: number;
+}
+export interface CheckInLocation extends Coordinates {
+  mode: "office" | "wfh";
+  accuracyMeters: number;
+}
+export interface RecordedLocation extends CheckInLocation {
+  office?: OfficeGeofence;
+  distanceMeters?: number;
+}
 export interface AttendanceEvent {
   id: string;
   employee_id: string;
   action: AttendanceAction;
   at: string;
+  location?: RecordedLocation;
+}
+
+function validCoordinates(point: Coordinates | undefined): boolean {
+  return (
+    !!point &&
+    Number.isFinite(point.latitude) &&
+    Math.abs(point.latitude) <= 90 &&
+    Number.isFinite(point.longitude) &&
+    Math.abs(point.longitude) <= 180
+  );
+}
+
+export function distanceMeters(a: Coordinates, b: Coordinates): number {
+  const radians = Math.PI / 180;
+  const halfLat = ((b.latitude - a.latitude) * radians) / 2;
+  const halfLon = ((b.longitude - a.longitude) * radians) / 2;
+  const haversine =
+    Math.sin(halfLat) ** 2 +
+    Math.cos(a.latitude * radians) *
+      Math.cos(b.latitude * radians) *
+      Math.sin(halfLon) ** 2;
+  return (
+    2 * 6371008.8 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, haversine))))
+  );
+}
+
+export function setOfficeGeofence(
+  snapshot: WorkspaceSnapshot,
+  office: OfficeGeofence | null,
+) {
+  if (office === null) {
+    snapshot.settings.officeGeofence = null;
+  } else {
+    if (
+      !validCoordinates(office) ||
+      !Number.isFinite(office.radiusMeters) ||
+      office.radiusMeters <= 0
+    ) {
+      throw new DomainError(
+        "พิกัดออฟฟิศหรือรัศมีไม่ถูกต้อง / Enter valid office coordinates and a positive radius",
+      );
+    }
+    const { latitude, longitude, radiusMeters } = office;
+    snapshot.settings.officeGeofence = { latitude, longitude, radiusMeters };
+  }
+  return snapshot.settings;
+}
+
+function verifyLocation(
+  office: OfficeGeofence | null,
+  location?: CheckInLocation,
+): RecordedLocation {
+  if (
+    !location ||
+    !validCoordinates(location) ||
+    !Number.isFinite(location.accuracyMeters) ||
+    location.accuracyMeters < 0 ||
+    (location.mode !== "office" && location.mode !== "wfh")
+  ) {
+    throw new DomainError(
+      "กรุณาเลือกสถานที่ทำงานและอนุญาตการใช้พิกัด / Select your work location and allow location access",
+    );
+  }
+  const { mode, latitude, longitude, accuracyMeters } = location;
+  const recorded: RecordedLocation = {
+    mode,
+    latitude,
+    longitude,
+    accuracyMeters,
+  };
+  if (mode === "office") {
+    if (!office)
+      throw new DomainError(
+        "HR ยังไม่ได้ตั้งพิกัดออฟฟิศ / HR has not set the office location",
+        409,
+      );
+    const distance = distanceMeters(office, location);
+    if (distance > office.radiusMeters) {
+      throw new DomainError(
+        `อยู่นอกรัศมีออฟฟิศ / Outside office radius (${Math.ceil(distance)} m / ${office.radiusMeters} m)`,
+        422,
+      );
+    }
+    recorded.distanceMeters = distance;
+    recorded.office = { ...office };
+  }
+  return recorded;
 }
 
 const states: Record<AttendanceAction, AttendanceState> = {
@@ -54,6 +157,7 @@ export function recordAttendance(
   action: AttendanceAction,
   requestId: string,
   now = new Date(),
+  location?: CheckInLocation,
 ): AttendanceEvent {
   const employee = snapshot.employees.find(
     (e) => e.id === employeeId && e.status === "Active",
@@ -94,6 +198,8 @@ export function recordAttendance(
     action,
     at: now.toISOString(),
   };
+  if (action === "check_in")
+    event.location = verifyLocation(snapshot.settings.officeGeofence, location);
   snapshot.attendance.push(event);
   if (action === "check_out") {
     // Preserve imported totals and credit only completed working intervals in this shift.

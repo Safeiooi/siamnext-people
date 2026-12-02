@@ -3,6 +3,7 @@ import {
   ArrowRightToLine,
   ArrowLeftFromLine,
   CalendarDays,
+  ChartNoAxesColumn,
   Check,
   ChevronDown,
   Clock3,
@@ -18,9 +19,11 @@ import {
 import type {
   AttendanceAction,
   AttendanceEvent,
+  CheckInLocation,
 } from "../../shared/attendance.ts";
 import type { Language } from "../../shared/types.ts";
 import { useWorkspace } from "../context/WorkspaceContext.tsx";
+import { LocationCheckIn } from "./CheckInLocation.tsx";
 import "../styles/attendance.css";
 
 const zone = "Asia/Bangkok";
@@ -113,7 +116,15 @@ function Events({
         return (
           <li key={event.id}>
             <Icon size={15} aria-hidden="true" />
-            <span>{item[lang]}</span>
+            <div>
+              <span>{item[lang]}</span>
+              {event.location && (
+                <details className="att-location-record">
+                  <summary>{event.location.mode === "wfh" ? "WFH" : lang === "th" ? "ออฟฟิศ" : "Office"} · {lang === "th" ? "ดูพิกัด" : "View location"}</summary>
+                  <span className="geo-coordinates">{event.location.latitude.toFixed(6)}, {event.location.longitude.toFixed(6)}</span>
+                </details>
+              )}
+            </div>
             <time dateTime={event.at}>{time(event.at, lang)}</time>
           </li>
         );
@@ -142,6 +153,7 @@ export function EmployeeAttendance({ employeeId }: { employeeId: string }) {
   );
   const status = attendanceState(records, employeeId);
   const last = records.at(-1);
+  const latestLocation = records.filter((entry) => entry.action === 'check_in').at(-1)?.location;
   const [historyDay, setHistoryDay] = useState("");
   const historyDate = historyDay || today;
   const filtered = records.filter(
@@ -151,12 +163,12 @@ export function EmployeeAttendance({ employeeId }: { employeeId: string }) {
     (!secured || mode === "demo" || employeeOnly) &&
     activeEmployeeId === employeeId;
   const th = lang === "th";
-  async function record(action: AttendanceAction) {
+  async function record(action: AttendanceAction, location?: CheckInLocation) {
     if (!permit || busy) return;
     setBusy(true);
     try {
       await runAction(
-        () => client.recordAttendance(action),
+        () => client.recordAttendance(action, location),
         th ? "บันทึกเวลาแล้ว" : "Time recorded",
       );
     } finally {
@@ -201,9 +213,21 @@ export function EmployeeAttendance({ employeeId }: { employeeId: string }) {
               </dd>
             </div>
           )}
+          {status !== "off" && latestLocation && (
+            <div>
+              <dt>{th ? "สถานที่ทำงาน" : "Workplace"}</dt>
+              <dd>{latestLocation.mode === "wfh" ? "WFH" : th ? "ออฟฟิศ" : "Office"}</dd>
+            </div>
+          )}
         </dl>
       </div>
-      {permit ? (
+      {permit && status === "off" ? (
+        <LocationCheckIn
+          office={snapshot.settings.officeGeofence}
+          busy={busy}
+          onCheckIn={(location) => record("check_in", location)}
+        />
+      ) : permit ? (
         <div className="att-clock-actions">
           {allowedAttendanceActions(status).map((action) => {
             const item = actions[action],
@@ -327,7 +351,9 @@ export function AttendancePage() {
               : "Review employee shifts and breaks."}
           </p>
         </div>
-        <button
+        <div className="att-clock-actions">
+          <a href="#/reports" className="btn"><ChartNoAxesColumn size={15}/>{th ? "ดูรายงาน" : "View reports"}</a>
+          <button
           className="btn"
           type="button"
           disabled={busy}
@@ -346,6 +372,7 @@ export function AttendancePage() {
           <RefreshCw size={15} />
           {th ? "อัปเดต" : "Refresh"}
         </button>
+        </div>
       </header>
       <div className="att-filters">
         <label>

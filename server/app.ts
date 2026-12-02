@@ -26,9 +26,9 @@ import {
 } from '../shared/domainEngine.ts';
 import { get, put } from '@vercel/blob';
 import { accessGuard, employeeView, issueTicket } from './access.ts';
-import { recordAttendance } from '../shared/attendance.ts';
+import { recordAttendance, setOfficeGeofence } from '../shared/attendance.ts';
 import { savePlan } from '../shared/planning.ts';
-import { sendReport } from './report.ts';
+import { sendReport, sendAttendanceReport } from './report.ts';
 import type { CloudDatabase } from './cloudDb.ts';
 import type { SqliteWorkspaceDb } from './db.ts';
 
@@ -58,6 +58,7 @@ export function createApp(db: SqliteWorkspaceDb | CloudDatabase, options: AppOpt
     if (!s.workPlans.some(p=>p.id===req.params.id)) throw new DomainError('ไม่พบแผนงาน',404);
     s.workPlans=s.workPlans.filter(p=>p.id!==req.params.id);return {ok:true};
   })));
+  app.post('/api/reports/attendance/email',async(req,res)=>res.json(await sendAttendanceReport(await db.readSnapshot(),req.body?.filter,req.body?.recipient)));
   app.post('/api/reports/email',async(req,res)=>res.json(await sendReport(await db.readSnapshot(),req.body.month,req.body.recipient)));
   app.post('/api/employee-access',async(req,res)=>{
     if (!options.cloud || !process.env.HR_ACCESS_KEY) throw new DomainError('พร้อมใช้บนระบบจริงหลังเข้าสู่ระบบ',400);
@@ -176,7 +177,7 @@ export function createApp(db: SqliteWorkspaceDb | CloudDatabase, options: AppOpt
     if (!employeeId || employeeId === 'admin') {
       throw new DomainError('กรุณาเข้าสู่ระบบด้วยรหัสพนักงาน / Employee sign-in required', 403);
     }
-    runMutate(res, () => db.mutate(s => recordAttendance(s, employeeId, req.body?.action, req.body?.requestId)), 201);
+    runMutate(res, () => db.mutate(s => recordAttendance(s, employeeId, req.body?.action, req.body?.requestId, new Date(), req.body?.location)), 201);
   });
   app.patch('/api/self/profile', (req, res) => {
     const empId = String(req.header('x-employee-id') || req.body.employee_id || 'emp-03');
@@ -398,6 +399,10 @@ export function createApp(db: SqliteWorkspaceDb | CloudDatabase, options: AppOpt
   });
 
   // Settings & Access Grants
+  app.patch('/api/settings/office-geofence', (req, res) => {
+    runMutate(res, () => db.mutate(s => setOfficeGeofence(s, req.body?.officeGeofence)));
+  });
+
   app.patch('/api/settings', (req, res) => {
     runMutate(res, () =>
       db.mutate((snap) => updateSettingsInSnapshot(snap, req.body)),

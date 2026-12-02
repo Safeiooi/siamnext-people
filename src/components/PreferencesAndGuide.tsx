@@ -3,11 +3,16 @@ import { BookOpen, Building2, Check, Plus, Search, ShieldCheck, Trash2 } from 'l
 import type { CurrencyCode, DateEra, Department, UserRole } from '../../shared/types.ts';
 import { useWorkspace } from '../context/WorkspaceContext.tsx';
 import { Avatar, Modal, StatusBadge } from './Common.tsx';
+import { OfficeLocationSettings } from './CheckInLocation.tsx';
+import '../styles/attendance.css';
 
 export function PreferencesPage() {
   const { snapshot, lang, client, runAction, setRole, setActiveEmployeeId } = useWorkspace();
-  const [tab, setTab] = useState<'workspace' | 'profile' | 'departments' | 'access'>('workspace');
-  const [settingsForm, setSettingsForm] = useState(snapshot.settings);
+  const [tab, setTab] = useState<'workspace' | 'office' | 'profile' | 'departments' | 'access'>('workspace');
+  const [settingsForm, setSettingsForm] = useState(() => {
+    const { officeGeofence, ...companySettings } = snapshot.settings;
+    return companySettings;
+  });
   const [profileForm, setProfileForm] = useState(snapshot.adminProfile);
   const [deptModal, setDeptModal] = useState<{ open: boolean; item: Department | null }>({
     open: false,
@@ -34,6 +39,9 @@ export function PreferencesPage() {
         <button className={`subnav-tab ${tab === 'workspace' ? 'active' : ''}`} onClick={() => setTab('workspace')}>
           {lang === 'th' ? 'ข้อมูลบริษัทและกฎหมายไทย' : 'Workspace & Thai Rules'}
         </button>
+        <button className={`subnav-tab ${tab === 'office' ? 'active' : ''}`} onClick={() => setTab('office')}>
+          {lang === 'th' ? 'จุดเช็คอิน' : 'Check-in location'}
+        </button>
         <button className={`subnav-tab ${tab === 'profile' ? 'active' : ''}`} onClick={() => setTab('profile')}>
           {lang === 'th' ? 'โปรไฟล์ผู้ดูแล' : 'My profile'}
         </button>
@@ -44,6 +52,8 @@ export function PreferencesPage() {
           {lang === 'th' ? 'สิทธิ์การเข้าถึงทีม' : 'Team access'}
         </button>
       </div>
+
+      {tab === 'office' && <OfficeLocationSettings />}
 
       {tab === 'workspace' && (
         <form

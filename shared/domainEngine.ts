@@ -754,7 +754,8 @@ export function updateSettingsInSnapshot(
   snapshot: WorkspaceSnapshot,
   patch: Partial<WorkspaceSettings>,
 ): WorkspaceSettings {
-  snapshot.settings = { ...snapshot.settings, ...patch };
+  // The general settings form can be older than the most recent office-location change.
+  snapshot.settings = { ...snapshot.settings, ...patch, officeGeofence: snapshot.settings.officeGeofence };
   return snapshot.settings;
 }
 

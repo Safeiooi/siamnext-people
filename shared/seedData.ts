@@ -17,6 +17,7 @@ import type {
 } from './types.ts';
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  officeGeofence: null,
   company_name_th: 'บริษัท สยามเน็กซ์ เทคโนโลยี จำกัด',
   company_name_en: 'SiamNext Technology Co., Ltd.',
   tax_id: '0105564128901',
