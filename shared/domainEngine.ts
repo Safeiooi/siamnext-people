@@ -2,9 +2,9 @@ import {
   buildPayrollRecord,
   calculateLeaveDays,
   calculateThaiPayroll,
-  dateRangesOverlap,
   wouldCreateReportingCycle,
 } from './thaiRules.ts';
+import { leaveEligibility } from './leaveEligibility.ts';
 import type {
   AccessGrant,
   ActivityLog,
@@ -176,13 +176,8 @@ export function createLeaveInSnapshot(
     throw new DomainError('ช่วงวันลาต้องอยู่ระหว่าง 1 ถึง 365 วัน / Leave range must be 1–365 days');
   }
 
-  const conflict = snapshot.leaves.find(
-    (l) =>
-      l.employee_id === input.employee_id &&
-      (l.status === 'Pending' || l.status === 'Approved') &&
-      dateRangesOverlap(l.start_date, l.end_date, input.start_date, input.end_date),
-  );
-  if (conflict) {
+  const eligibility = leaveEligibility(snapshot, emp.id, input.leave_type, input.start_date, input.end_date);
+  if (eligibility.conflicts) {
     throw new DomainError(
       'ช่วงวันที่นี้ซ้อนทับกับคำขอลาที่รออนุมัติหรืออนุมัติแล้ว / Dates overlap with an existing leave request',
     );
@@ -207,8 +202,8 @@ export function createLeaveInSnapshot(
   appendActivity(
     snapshot,
     actor ?? emp.full_name_th,
-    `${emp.full_name_th} ยื่นคำขอ${input.leave_type} (${working_days || calendar_days} วัน)`,
-    `${emp.full_name_en} requested ${input.leave_type} (${working_days || calendar_days} days)`,
+    `${emp.full_name_th} ยื่นคำขอ${input.leave_type} (${working_days} วันทำงาน)${eligibility.exceedsQuota ? ' · เกินสิทธิคงเหลือ รอ HR พิจารณา' : ''}`,
+    `${emp.full_name_en} requested ${input.leave_type} (${working_days} working days)${eligibility.exceedsQuota ? ' · exceeds remaining allowance, HR review needed' : ''}`,
     'leave',
     created.id,
   );
@@ -271,14 +266,8 @@ export function updateLeaveInSnapshot(
     throw new DomainError('ช่วงวันลาต้องอยู่ระหว่าง 1 ถึง 365 วัน / Leave range must be 1–365 days');
   }
 
-  const conflict = snapshot.leaves.find(
-    (l) =>
-      l.id !== id &&
-      l.employee_id === current.employee_id &&
-      (l.status === 'Pending' || l.status === 'Approved') &&
-      dateRangesOverlap(l.start_date, l.end_date, nextStart, nextEnd),
-  );
-  if (conflict) {
+  const eligibility = leaveEligibility(snapshot, current.employee_id, patch.leave_type ?? current.leave_type, nextStart, nextEnd, id);
+  if (eligibility.conflicts) {
     throw new DomainError('ช่วงวันที่ซ้อนทับกับคำขอลาเดิม / Dates overlap with another leave request');
   }
 
@@ -299,8 +288,8 @@ export function updateLeaveInSnapshot(
   appendActivity(
     snapshot,
     options.actorName,
-    `แก้ไขคำขอลา (${id}) และส่งตรวจใหม่`,
-    `Edited leave request (${id})`,
+    `แก้ไขคำขอลา (${id}) และส่งตรวจใหม่${eligibility.exceedsQuota ? ' · เกินสิทธิคงเหลือ' : ''}`,
+    `Edited leave request (${id})${eligibility.exceedsQuota ? ' · exceeds remaining allowance' : ''}`,
     'leave',
     id,
   );

@@ -43,6 +43,7 @@ export function employeeView(
   return {
     ...s,
     employees: s.employees.filter((e) => e.id === id),
+    attendance: s.attendance.filter(event => event.employee_id === id),
     workPlans: s.workPlans.filter((p) => assignedTo(s, p, id)),
     payroll: s.payroll.filter(
       (p) => p.employee_id === id && p.status === "Paid",
@@ -123,7 +124,7 @@ export function accessGuard(
     }
     const allowed =
       (req.method === "GET" && ["/bootstrap", "/health"].includes(req.path)) ||
-      (req.method === "POST" && req.path === "/self/leaves") ||
+      (req.method === "POST" && ["/self/leaves", "/self/attendance"].includes(req.path)) ||
       (req.method === "PATCH" &&
         (req.path === "/self/profile" ||
           /^\/self\/leaves\/[\w-]+$/.test(req.path)));

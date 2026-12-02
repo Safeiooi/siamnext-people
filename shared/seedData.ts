@@ -1011,6 +1011,7 @@ export const SEED_ACTIVITY: ActivityLog[] = [
 
 export function createSeedSnapshot(): WorkspaceSnapshot {
   return structuredClone({
+    attendance: [],
     workPlans: [],
     settings: DEFAULT_SETTINGS,
     adminProfile: DEFAULT_ADMIN_PROFILE,

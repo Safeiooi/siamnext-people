@@ -9,6 +9,7 @@ import {
 import type { LeaveRequest, PayrollRecord } from '../../shared/types.ts';
 import { useWorkspace } from '../context/WorkspaceContext.tsx';
 import { LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS, UI_TEXT } from '../i18n/dictionary.ts';
+import { EmployeeAttendance } from './Attendance.tsx';
 import { assignedTo } from '../../shared/planning.ts';
 import { Avatar, PayslipModal, StatusBadge } from './Common.tsx';
 import { LeaveRequestModal } from './PeopleSection.tsx';
@@ -32,6 +33,10 @@ export function EmployeePortal() {
     bank_account_masked: me?.bank_account_masked ?? '',
     about_th: me?.about_th ?? '',
   });
+
+  React.useEffect(()=>{
+    if (!employeeOnly && me && me.id!==activeEmployeeId) setActiveEmployeeId(me.id);
+  },[me?.id,activeEmployeeId,employeeOnly,setActiveEmployeeId]);
 
   // Sync form when switching preview employee
   React.useEffect(() => {
@@ -58,16 +63,18 @@ export function EmployeePortal() {
     [snapshot.payroll, me?.id],
   );
 
-  if (!me) return <section className="card"><p>ยังไม่มีพนักงานในระบบ</p><button className="btn" onClick={()=>setRole('admin')}>กลับไปหน้าฝ่ายบุคคล</button></section>;
+  if (!me) return <section className="card"><p>ยังไม่มีพนักงานในระบบ</p>{!employeeOnly && <button className="btn" onClick={()=>setRole('admin')}>กลับไปหน้าฝ่ายบุคคล</button>}</section>;
 
-  const balances = getEmployeeLeaveSummary(me, snapshot.leaves);
+  const today = new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Bangkok'});
+  const balances = getEmployeeLeaveSummary(me, snapshot.leaves, Number(today.slice(0,4)),snapshot.holidays);
+  const plans = snapshot.workPlans.filter(p=>employeeOnly || assignedTo(snapshot,p,me.id)).sort((a,b)=>a.start.localeCompare(b.start));
   const dept = snapshot.departments.find((d) => d.id === me.department_id);
 
   return (
     <div className="ess-shell">
       <header className="ess-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="brand-mark">S</div>
+          <img src="/brand-mark.svg" alt="" width="32" height="32"/>
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>
               {lang === 'th' ? snapshot.settings.company_name_th : snapshot.settings.company_name_en}
@@ -77,7 +84,7 @@ export function EmployeePortal() {
         </div>
 
         <div className="toolbar-group">
-          <select
+          {!employeeOnly && <select
             className="select"
             value={me.id}
             onChange={(e) => setActiveEmployeeId(e.target.value)}
@@ -88,7 +95,7 @@ export function EmployeePortal() {
                 {emp.emp_code} · {lang === 'th' ? `${emp.full_name_th} (${emp.nickname_th})` : emp.full_name_en}
               </option>
             ))}
-          </select>
+          </select>}
           {!employeeOnly && <button className="btn btn-primary" onClick={() => setRole('admin')}>
             {lang === 'th' ? 'กลับไปหน้า HR Admin' : 'Switch to HR Admin'}
           </button>}
@@ -125,7 +132,6 @@ export function EmployeePortal() {
           </button>
         </div>
 
-        <section className="card my-plans"><h2>{lang==='th'?'แผนงานของฉัน':'My work plans'}</h2>{snapshot.workPlans.filter(p=>employeeOnly || assignedTo(snapshot,p,me.id)).sort((a,b)=>a.start.localeCompare(b.start)).map(p=><p key={p.id}><strong>{p.title}</strong> · {p.start.replace('T',' ')} – {p.end.replace('T',' ')} · {p.note}</p>)}{!snapshot.workPlans.some(p=>employeeOnly || assignedTo(snapshot,p,me.id)) && <p>{lang==='th'?'ยังไม่มีแผนที่ได้รับมอบหมาย':'No assignments yet'}</p>}</section>
         <div className="subnav-tabs">
           <button className={`subnav-tab ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTab('overview')}>
             {t.essOverview}
@@ -143,7 +149,13 @@ export function EmployeePortal() {
 
         {tab === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
+            <EmployeeAttendance key={me.id} employeeId={me.id}/>
+            <details className="card my-plans">
+              <summary>{lang==='th'?'แผนงานของฉัน':'My work plans'} ({plans.length})</summary>
+              {plans.map(p=><p key={p.id}><strong>{p.title}</strong> · {p.start.replace('T',' ')} – {p.end.replace('T',' ')} · {p.note}</p>)}
+              {plans.length===0&&<p>{lang==='th'?'ยังไม่มีแผนที่ได้รับมอบหมาย':'No assignments yet'}</p>}
+            </details>
+            <div className="overview-leave-stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
               {(['Annual Leave', 'Sick Leave', 'Personal Leave'] as const).map((type) => {
                 const b = balances[type];
                 return (
@@ -204,7 +216,7 @@ export function EmployeePortal() {
                   {lang === 'th' ? 'วันหยุดนักขัตฤกษ์ถัดไป' : 'Upcoming Public Holidays'}
                 </h3>
                 {snapshot.holidays
-                  .filter((h) => h.date >= '2026-11-29')
+                  .filter((h) => h.date >= today)
                   .slice(0, 3)
                   .map((h) => (
                     <div key={h.date} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>

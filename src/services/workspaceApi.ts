@@ -21,6 +21,7 @@ import {
   upsertDepartmentInSnapshot,
   upsertInterviewInSnapshot,
 } from '../../shared/domainEngine.ts';
+import { recordAttendance, type AttendanceAction, type AttendanceEvent } from '../../shared/attendance.ts';
 import { savePlan, type WorkPlan } from '../../shared/planning.ts';
 import { createSeedSnapshot } from '../../shared/seedData.ts';
 import type {
@@ -108,6 +109,13 @@ export function createWorkspaceClient(mode: WorkspaceMode, activeEmployeeId: str
   const empHeader = { 'x-employee-id': activeEmployeeId };
 
   return {
+    async recordAttendance(action: AttendanceAction): Promise<AttendanceEvent> {
+      const requestId = crypto.randomUUID();
+      if (isDemo) return recordAttendance(demoSnapshot, activeEmployeeId, action, requestId);
+      return apiRequest<AttendanceEvent>('/api/self/attendance', {
+        method: 'POST', headers: empHeader, body: JSON.stringify({action, requestId}),
+      });
+    },
     async savePlan(payload:Omit<WorkPlan,'id'>,id?:string) {
       if(isDemo) return savePlan(demoSnapshot,payload,id);
       return apiRequest<WorkPlan>('/api/work-plans'+(id?'/'+encodeURIComponent(id):''),{method:id?'PATCH':'POST',body:JSON.stringify(payload)});

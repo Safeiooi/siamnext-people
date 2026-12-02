@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { CalendarDays, ShieldCheck } from "lucide-react";
+import { toggleTheme, useInterfacePreferences } from '../services/interfacePreferences.ts';
+import { CalendarDays, ShieldCheck, Sun, Moon } from "lucide-react";
 
 export type Session = { identity: string; secured: boolean };
 export function AccessGate({
@@ -7,6 +8,7 @@ export function AccessGate({
 }: {
   children: (session: Session) => React.ReactNode;
 }) {
+  const {theme} = useInterfacePreferences();
   const [session, setSession] = useState<Session | null>(null);
   const [phase, setPhase] = useState<"loading" | "login" | "error">("loading");
   const [code, setCode] = useState(""),
@@ -42,8 +44,9 @@ export function AccessGate({
     <main className="entry-screen">
       <section className="entry-card">
         <div className="entry-brand">
-          <span className="brand-mark">S</span>SiamNext People
+          <img src="/brand-mark.svg" alt="" width="38" height="38" /> SiamNext People
         </div>
+        <button className="icon-btn entry-theme" aria-label="โหมดมืด" aria-pressed={theme==='dark'} onClick={toggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button>
         <h1>
           {phase === "loading"
             ? "กำลังเปิดพื้นที่ทำงาน"

@@ -1,3 +1,4 @@
+import { leaveEligibility } from '../../shared/leaveEligibility.ts';
 import React, { useMemo, useState } from 'react';
 import {
   Archive,
@@ -440,7 +441,7 @@ function PeopleDirectory() {
 
 function EmployeeLeaveTab({ employee }: { employee: Employee }) {
   const { snapshot, lang } = useWorkspace();
-  const summary = getEmployeeLeaveSummary(employee, snapshot.leaves);
+  const summary = getEmployeeLeaveSummary(employee, snapshot.leaves, undefined, snapshot.holidays);
   const empLeaves = snapshot.leaves.filter((l) => l.employee_id === employee.id);
 
   return (
@@ -1045,12 +1046,18 @@ export function LeaveRequestModal({
     existing?.employee_id ?? defaultEmployeeId ?? activeEmps[0]?.id ?? '',
   );
   const [leaveType, setLeaveType] = useState<LeaveType>(existing?.leave_type ?? 'Annual Leave');
-  const [startDate, setStartDate] = useState(existing?.start_date ?? '2026-12-14');
-  const [endDate, setEndDate] = useState(existing?.end_date ?? '2026-12-15');
+  const today = new Date().toLocaleDateString('sv-SE', {timeZone:'Asia/Bangkok'});
+  const [startDate, setStartDate] = useState(existing?.start_date ?? today);
+  const [endDate, setEndDate] = useState(existing?.end_date ?? today);
+  const [sending,setSending] = useState(false);
+  const check = leaveEligibility(snapshot, employeeId, leaveType, startDate, endDate, existing?.id);
+  const invalid = !employeeId || check.conflicts || check.calendarDays < 1 || check.calendarDays > 365;
   const [reason, setReason] = useState(existing?.reason ?? '');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (invalid || sending) return;
+    setSending(true);
     const res = await runAction(async () => {
       if (existing) {
         return client.updateLeave(
@@ -1075,6 +1082,7 @@ export function LeaveRequestModal({
         reason,
       });
     }, lang === 'th' ? 'บันทึกคำขอลาเรียบร้อยแล้ว' : 'Leave request saved');
+    setSending(false);
     if (res) onClose();
   };
 
@@ -1095,7 +1103,7 @@ export function LeaveRequestModal({
           <button className="btn" onClick={onClose}>
             {lang === 'th' ? 'ยกเลิก' : 'Cancel'}
           </button>
-          <button className="btn btn-primary" form="leave-form" type="submit">
+          <button className="btn btn-primary" form="leave-form" type="submit" disabled={invalid || sending}>
             {lang === 'th' ? 'ส่งคำขอลา' : 'Submit request'}
           </button>
         </>
@@ -1139,7 +1147,7 @@ export function LeaveRequestModal({
             type="date"
             required
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => {setStartDate(e.target.value); if(e.target.value>endDate)setEndDate(e.target.value)}}
           />
         </div>
         <div className="field">
@@ -1148,10 +1156,19 @@ export function LeaveRequestModal({
             className="input"
             type="date"
             required
+            min={startDate}
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
           />
         </div>
+        <section className="field full eligibility-preview" aria-live="polite">
+          <strong>{lang==='th'?'ตรวจสอบสิทธิ์ลา':'Leave eligibility'}</strong>
+          <p>{lang==='th'?'จำนวนวันทำงานที่ขอลา':'Requested working days'} · {check.workingDays}</p>
+          {check.periods.map(p=><p key={p.year}>{p.year} · {lang==='th'?'คงเหลือ':'Available'} {p.remaining} {lang==='th'?'วัน':'days'}</p>)}
+          {!invalid && check.workingDays===0 && <p>{lang==='th'?'ไม่มีวันทำงานในช่วงนี้ ยอดสิทธิ์คงเหลือจะเท่าเดิม':'No working days in this period. Your balance will stay the same.'}</p>}
+          {check.exceedsQuota && <p className="warning">{lang==='th'?'เกินสิทธิ์คงเหลือ ส่งให้ HR พิจารณาได้':'Exceeds available balance. HR can review your request.'}</p>}
+          {invalid && <p className="warning">{check.conflicts ? (lang==='th'?'ช่วงวันลาซ้อนกับคำขอเดิม':'Overlaps an existing request') : (lang==='th'?'เลือกพนักงานและช่วงวันที่ตั้งแต่ 1 ถึง 365 วัน':'Select an employee and a date range of 1 to 365 days.')}</p>}
+        </section>
         <div className="field full">
           <label>{lang === 'th' ? 'เหตุผลการลา' : 'Reason'}</label>
           <textarea

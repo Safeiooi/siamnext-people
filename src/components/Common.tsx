@@ -131,6 +131,9 @@ export function CommandPaletteModal({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
 
   const quickNav = [
+    { path: '/attendance', label: lang === 'th' ? 'ลงเวลาเข้างาน ออกงาน และพัก' : 'Attendance and breaks' },
+    { path: '/planner', label: lang === 'th' ? 'แผนงานและปฏิทิน' : 'Work planner' },
+    { path: '/reports', label: lang === 'th' ? 'รายงาน' : 'Reports' },
     { path: '/dashboard', label: lang === 'th' ? 'ภาพรวมบริษัท (Overview)' : 'Overview' },
     { path: '/employee/manage', label: lang === 'th' ? 'ทะเบียนพนักงาน (Directory)' : 'People directory' },
     { path: '/employee/organization', label: lang === 'th' ? 'ผังองค์กร (Team Map)' : 'Team map' },

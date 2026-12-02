@@ -26,6 +26,7 @@ import {
 } from '../shared/domainEngine.ts';
 import { get, put } from '@vercel/blob';
 import { accessGuard, employeeView, issueTicket } from './access.ts';
+import { recordAttendance } from '../shared/attendance.ts';
 import { savePlan } from '../shared/planning.ts';
 import { sendReport } from './report.ts';
 import type { CloudDatabase } from './cloudDb.ts';
@@ -170,6 +171,13 @@ export function createApp(db: SqliteWorkspaceDb | CloudDatabase, options: AppOpt
   });
 
   // Employee Self-Service Endpoints
+  app.post('/api/self/attendance', (req, res) => {
+    const employeeId = options.cloud ? res.locals.identity : req.header('x-employee-id');
+    if (!employeeId || employeeId === 'admin') {
+      throw new DomainError('กรุณาเข้าสู่ระบบด้วยรหัสพนักงาน / Employee sign-in required', 403);
+    }
+    runMutate(res, () => db.mutate(s => recordAttendance(s, employeeId, req.body?.action, req.body?.requestId)), 201);
+  });
   app.patch('/api/self/profile', (req, res) => {
     const empId = String(req.header('x-employee-id') || req.body.employee_id || 'emp-03');
     const allowedPatch = {

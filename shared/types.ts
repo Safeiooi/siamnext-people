@@ -228,6 +228,7 @@ export interface ActivityLog {
 }
 
 export interface WorkspaceSnapshot {
+  attendance: import('./attendance.ts').AttendanceEvent[];
   workPlans: import('./planning.ts').WorkPlan[];
   settings: WorkspaceSettings;
   adminProfile: AdminProfile;

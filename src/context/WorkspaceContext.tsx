@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { playNotification } from '../services/interfacePreferences.ts';
 import { createSeedSnapshot } from '../../shared/seedData.ts';
 import type {
   Language,
@@ -63,6 +64,7 @@ export function WorkspaceProvider({ children, session }: { children: React.React
   const notify = useCallback((text: string, kind: 'info' | 'error' = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, text, kind }]);
+    playNotification(kind);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3400);
@@ -110,10 +112,32 @@ export function WorkspaceProvider({ children, session }: { children: React.React
     [mode, activeEmployeeId],
   );
 
+  const refreshVersion = useRef(0);
   const refresh = useCallback(async () => {
+    const version = ++refreshVersion.current;
     const snap = await client.bootstrap();
-    setSnapshot(snap);
+    if (version === refreshVersion.current) setSnapshot(snap);
   }, [client]);
+  useEffect(() => {
+    if (loading || mode !== 'persistent' || role !== 'admin') return;
+    const sync = () => {
+      if (document.visibilityState === 'visible') void refresh().catch(() => {});
+    };
+    const timer = window.setInterval(sync, 60000);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      refreshVersion.current++;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [refresh, loading, mode, role]);
+  const lastActivity = useRef<{mode:WorkspaceMode; id?:string} | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    const latest = snapshot.activity[0];
+    if (lastActivity.current?.mode === mode && latest && latest.id !== lastActivity.current.id && !latest.is_read) playNotification();
+    lastActivity.current = {mode,id:latest?.id};
+  }, [snapshot.activity, mode, loading]);
 
   const setMode = useCallback(
     async (next: WorkspaceMode) => {

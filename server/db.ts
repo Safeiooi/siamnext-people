@@ -43,6 +43,14 @@ export class SqliteWorkspaceDb {
         value TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS attendance_events (
+        id TEXT NOT NULL,
+        employee_id TEXT NOT NULL,
+        action TEXT NOT NULL,
+        at TEXT NOT NULL,
+        UNIQUE(employee_id, id)
+      );
+
       CREATE TABLE IF NOT EXISTS departments (
         id TEXT PRIMARY KEY,
         name_th TEXT NOT NULL,
@@ -268,6 +276,7 @@ export class SqliteWorkspaceDb {
       .all() as Array<Omit<ActivityLog, 'is_read'> & { is_read: number }>;
 
     return {
+      attendance: this.db.prepare('SELECT id, employee_id, action, at FROM attendance_events ORDER BY rowid').all() as unknown as WorkspaceSnapshot['attendance'],
       workPlans: JSON.parse(String(this.db.prepare("SELECT value FROM workspace_kv WHERE key='workPlans'").get()?.value ?? '[]')),
       settings,
       adminProfile,
@@ -298,6 +307,7 @@ export class SqliteWorkspaceDb {
       this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('workPlans', JSON.stringify(snapshot.workPlans ?? []));
       this.db.prepare('INSERT OR REPLACE INTO workspace_kv (key, value) VALUES (?, ?)').run('resumeFiles',JSON.stringify(Object.fromEntries(snapshot.candidates.filter(c=>c.resume_blob).map(c=>[c.id,c.resume_blob]))));
       const tables = [
+        'attendance_events',
         'departments',
         'employees',
         'holidays',
@@ -312,6 +322,11 @@ export class SqliteWorkspaceDb {
       ];
       for (const t of tables) {
         this.db.exec(`DELETE FROM ${t}`);
+      }
+
+      const insertEvent = this.db.prepare('INSERT INTO attendance_events (id, employee_id, action, at) VALUES (?, ?, ?, ?)');
+      for (const event of snapshot.attendance) {
+        insertEvent.run(event.id, event.employee_id, event.action, event.at);
       }
 
       const insertDept = this.db.prepare(

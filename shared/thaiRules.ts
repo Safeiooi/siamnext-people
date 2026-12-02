@@ -186,7 +186,9 @@ export function calculateLeaveDays(
 ): { calendar_days: number; working_days: number } {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) ||
+      Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start ||
+      start.toISOString().slice(0,10) !== startDate || end.toISOString().slice(0,10) !== endDate) {
     return { calendar_days: 0, working_days: 0 };
   }
 
@@ -217,15 +219,22 @@ export function dateRangesOverlap(s1: string, e1: string, s2: string, e2: string
 export function getEmployeeLeaveSummary(
   employee: Employee,
   leaves: ReadonlyArray<LeaveRequest>,
+  year = Number(new Intl.DateTimeFormat('en', {year: 'numeric', timeZone: 'Asia/Bangkok'}).format(new Date())),
+  holidays: readonly ThaiHoliday[] = [],
 ): Record<
   'Annual Leave' | 'Sick Leave' | 'Personal Leave',
   { quota: number; used: number; pending: number; remaining: number }
 > {
-  const empLeaves = leaves.filter((l) => l.employee_id === employee.id);
+  const first = year+'-01-01', last = year+'-12-31';
+  const empLeaves = leaves.filter(l => l.employee_id === employee.id && dateRangesOverlap(l.start_date, l.end_date, first, last));
+  const daysInYear = (l: LeaveRequest) => {
+    if (l.start_date >= first && l.end_date <= last) return l.working_days;
+    return calculateLeaveDays(l.start_date < first ? first : l.start_date, l.end_date > last ? last : l.end_date, holidays).working_days;
+  };
   const sumBy = (type: LeaveType, status: 'Approved' | 'Pending') =>
     empLeaves
       .filter((l) => l.leave_type === type && l.status === status)
-      .reduce((acc, l) => acc + (l.working_days || l.calendar_days), 0);
+      .reduce((acc, l) => acc + daysInYear(l), 0);
 
   const annualUsed = sumBy('Annual Leave', 'Approved');
   const annualPending = sumBy('Annual Leave', 'Pending');

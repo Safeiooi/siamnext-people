@@ -1,4 +1,5 @@
 import React from 'react';
+import { AttendancePage } from './components/Attendance.tsx';
 import { AccessGate } from './components/AccessGate.tsx';
 import { Planner } from './components/Planner.tsx';
 import { EmployeePortal } from './components/EmployeePortal.tsx';
@@ -31,7 +32,8 @@ function WorkspaceRouter() {
   }
 
   let content: React.ReactNode = <OverviewPage />;
-  if (route === '/planner' || route === '/reports') { content = <Planner reports={route === '/reports'}/>; }
+  if (route === '/attendance') { content = <AttendancePage />; }
+  else if (route === '/planner' || route === '/reports') { content = <Planner reports={route === '/reports'}/>; }
   else if (route === '/employee/organization') {
     content = <PeopleSection subRoute="organization" />;
   } else if (route === '/employee/time-off') {
